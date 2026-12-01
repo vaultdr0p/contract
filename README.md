@@ -11,6 +11,11 @@ contract defends against, and what it does not, is in
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). The event schema for indexers is
 in [docs/EVENTS.md](docs/EVENTS.md).
 
+**Try it end to end:** `vaultdr0p/backend`'s `./scripts/vault-demo.sh up`
+brings up a one-command local demo of this contract through the SDP
+dashboard, against the public testnet — no real keys, no manual setup. See
+that repo's [`docs/DEMO.md`](https://github.com/vaultdr0p/backend/blob/develop/docs/DEMO.md).
+
 ## Status
 
 > **Testnet only, and not audited.**
