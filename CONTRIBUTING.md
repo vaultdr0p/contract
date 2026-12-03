@@ -125,7 +125,10 @@ cargo llvm-cov -p disbursement-vault --html --ignore-filename-regex 'src/test(_w
 The first run builds an instrumented copy of the crate under `target/` and
 takes about two minutes. Later runs take seconds.
 
-Current numbers (cargo-llvm-cov 0.8.7, Rust 1.95.0):
+Current numbers, measured **2026-12-03** (cargo-llvm-cov 0.8.7, Rust
+1.95.0, re-verified against `main` after the budget-report, error-reference
+and property-test additions — unchanged from the first measurement, since
+none of those added a line to `lib.rs`, `storage.rs` or `types.rs`):
 
 | File | Lines | Regions | Functions |
 |---|---|---|---|
