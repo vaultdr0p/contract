@@ -1797,9 +1797,12 @@ fn every_error_variant_is_documented_and_tested() {
 //
 // A failure prints the minimal failing action sequence (proptest shrinks
 // automatically) and, by proptest's default `failure_persistence`, appends
-// it to `contracts/disbursement-vault/src/proptest-regressions/test.txt` —
-// commit that file so the exact failing sequence replays on the next run,
-// anywhere, without needing a separately recorded seed.
+// it to `contracts/disbursement-vault/proptest-regressions/test.txt` (next
+// to `src/`, not inside it — that is where `SourceParallel` persistence
+// writes) — commit that file so the exact failing sequence replays on the
+// next run, anywhere, without needing a separately recorded seed. See
+// docs/DESIGN.md §7 ("How we know the property test can fail") for three
+// worked examples of a broken invariant and which assertion caught it.
 
 use proptest::prelude::*;
 
