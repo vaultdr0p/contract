@@ -40,6 +40,10 @@ jobs:
       - name: cargo clippy -D warnings
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      # Includes `resource_budget_report`, which measures every public
+      # function's CPU/memory/ledger footprint against the thresholds in
+      # src/test.rs and appends a table to this job's Summary page. See
+      # docs/BUDGET.md.
       - name: cargo test
         run: cargo test --all-features
 

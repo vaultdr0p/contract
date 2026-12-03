@@ -4,6 +4,15 @@ All notable changes to the disbursement vault contract. Versions follow
 [Semantic Versioning](https://semver.org/); before 1.0.0, a breaking change
 bumps the minor version.
 
+## Unreleased
+
+### Added
+
+- **CI resource budget report.** Every public contract function's measured
+  CPU instructions, memory, and ledger read/write footprint is now checked
+  against a threshold on every PR, and printed as a table in the job's
+  Summary. See [docs/BUDGET.md](docs/BUDGET.md).
+
 ## 0.1.0 (2026-11-17)
 
 ### Breaking

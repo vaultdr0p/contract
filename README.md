@@ -9,7 +9,9 @@ The design rationale — storage layout, error taxonomy, TTL strategy and the
 boundary decisions — is in [docs/DESIGN.md](docs/DESIGN.md). What the
 contract defends against, and what it does not, is in
 [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). The event schema for indexers is
-in [docs/EVENTS.md](docs/EVENTS.md).
+in [docs/EVENTS.md](docs/EVENTS.md). CI's per-function CPU/memory/ledger
+footprint report, and how to update its thresholds on purpose, is explained
+in [docs/BUDGET.md](docs/BUDGET.md).
 
 **Try it end to end:** `vaultdr0p/backend`'s `./scripts/vault-demo.sh up`
 brings up a one-command local demo of this contract through the SDP
@@ -244,6 +246,7 @@ exposes the typed `Client`, the `Allocation`/`AllocationStatus` types, and the
 │       └── test_wasm.rs            # tests against the built wasm (run with --ignored)
 ├── bindings/disbursement-vault/    # generated TypeScript client
 ├── docs/
+│   ├── BUDGET.md                   # CI's resource budget report, and how to update thresholds
 │   ├── DESIGN.md                   # design rationale and boundary decisions
 │   ├── EVENTS.md                   # event schema and encoding for indexers
 │   └── THREAT_MODEL.md             # what the contract prevents, with tests

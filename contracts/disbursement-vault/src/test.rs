@@ -1337,3 +1337,261 @@ fn counters_use_checked_math() {
     // And the vault is still consistent.
     assert_eq!(f.vault.total_allocated(), i128::MAX);
 }
+
+// ---------------------------------------------------------------------------
+// resource budget report (issue #9)
+// ---------------------------------------------------------------------------
+//
+// Measures, for every public contract function, the resources the Soroban
+// host metered during its invocation (`Env::cost_estimate().resources()`),
+// prints a table, and fails listing every function that is over budget. See
+// docs/BUDGET.md for how to read the report and how to raise a threshold on
+// purpose.
+
+/// One function's measured resources, or its threshold — both share this
+/// shape so a row can be checked against its limit field by field.
+struct Budget {
+    name: &'static str,
+    instructions: i64,
+    mem_bytes: i64,
+    /// `disk_read_entries + memory_read_entries`: every ledger entry the
+    /// invocation read, in memory or restored from disk.
+    read_entries: u32,
+    write_entries: u32,
+}
+
+/// Per-function thresholds, with roughly 2x headroom over the cost measured
+/// on 2026-12-03 against soroban-sdk 29.0.1 (see docs/BUDGET.md for the
+/// measured baseline and how to update a threshold on purpose).
+const THRESHOLDS: &[Budget] = &[
+    Budget {
+        name: "__constructor",
+        instructions: 150_000,
+        mem_bytes: 25_000,
+        read_entries: 10,
+        write_entries: 6,
+    },
+    Budget {
+        name: "fund",
+        instructions: 500_000,
+        mem_bytes: 80_000,
+        read_entries: 16,
+        write_entries: 6,
+    },
+    Budget {
+        name: "register",
+        instructions: 350_000,
+        mem_bytes: 60_000,
+        read_entries: 16,
+        write_entries: 6,
+    },
+    Budget {
+        name: "claim",
+        instructions: 550_000,
+        mem_bytes: 90_000,
+        read_entries: 18,
+        write_entries: 10,
+    },
+    Budget {
+        name: "cancel",
+        instructions: 250_000,
+        mem_bytes: 45_000,
+        read_entries: 14,
+        write_entries: 6,
+    },
+    Budget {
+        name: "withdraw",
+        instructions: 500_000,
+        mem_bytes: 90_000,
+        read_entries: 16,
+        write_entries: 6,
+    },
+    Budget {
+        name: "get_admin",
+        instructions: 60_000,
+        mem_bytes: 12_000,
+        read_entries: 4,
+        write_entries: 1,
+    },
+    Budget {
+        name: "get_token",
+        instructions: 60_000,
+        mem_bytes: 12_000,
+        read_entries: 4,
+        write_entries: 1,
+    },
+    Budget {
+        name: "get_deadline",
+        instructions: 60_000,
+        mem_bytes: 12_000,
+        read_entries: 4,
+        write_entries: 1,
+    },
+    Budget {
+        name: "get_allocation",
+        instructions: 70_000,
+        mem_bytes: 14_000,
+        read_entries: 6,
+        write_entries: 1,
+    },
+    Budget {
+        name: "total_allocated",
+        instructions: 60_000,
+        mem_bytes: 12_000,
+        read_entries: 4,
+        write_entries: 1,
+    },
+    Budget {
+        name: "total_claimed",
+        instructions: 60_000,
+        mem_bytes: 12_000,
+        read_entries: 4,
+        write_entries: 1,
+    },
+    Budget {
+        name: "available",
+        instructions: 150_000,
+        mem_bytes: 30_000,
+        read_entries: 8,
+        write_entries: 1,
+    },
+];
+
+fn threshold_for(name: &str) -> &'static Budget {
+    THRESHOLDS
+        .iter()
+        .find(|t| t.name == name)
+        .unwrap_or_else(|| {
+            panic!("no budget threshold declared for `{name}`; add one to THRESHOLDS in test.rs")
+        })
+}
+
+/// Captures the resources metered by `f.env`'s most recent top-level
+/// invocation, labelled `name`. Must be called immediately after that
+/// invocation: metering resets at the start of the *next* one.
+fn measure(name: &'static str, f: &Fixture) -> Budget {
+    let r = f.env.cost_estimate().resources();
+    Budget {
+        name,
+        instructions: r.instructions,
+        mem_bytes: r.mem_bytes,
+        read_entries: r.disk_read_entries + r.memory_read_entries,
+        write_entries: r.write_entries,
+    }
+}
+
+/// Measures every public function once, prints a markdown table (to stdout,
+/// and to `$GITHUB_STEP_SUMMARY` when set), and fails if any function is over
+/// its budget.
+///
+/// Run `cargo test --all-features resource_budget_report -- --nocapture` to
+/// see the table locally.
+#[test]
+fn resource_budget_report() {
+    let f = Fixture::new();
+    let mut rows = std::vec![measure("__constructor", &f)];
+
+    f.mint_to_admin(1_000);
+    f.env.mock_all_auths();
+    f.vault.fund(&1_000);
+    rows.push(measure("fund", &f));
+
+    f.env.mock_all_auths();
+    f.vault.register(&f.alice, &300);
+    rows.push(measure("register", &f));
+
+    f.env.mock_all_auths();
+    f.vault.register(&f.bob, &200);
+
+    f.env.mock_all_auths();
+    f.vault.claim(&f.alice);
+    rows.push(measure("claim", &f));
+
+    f.set_time(DEADLINE);
+    f.env.mock_all_auths();
+    f.vault.cancel(&f.bob);
+    rows.push(measure("cancel", &f));
+
+    f.env.mock_all_auths();
+    f.vault.withdraw(&f.admin, &100);
+    rows.push(measure("withdraw", &f));
+
+    f.vault.get_admin();
+    rows.push(measure("get_admin", &f));
+
+    f.vault.get_token();
+    rows.push(measure("get_token", &f));
+
+    f.vault.get_deadline();
+    rows.push(measure("get_deadline", &f));
+
+    f.vault.get_allocation(&f.alice);
+    rows.push(measure("get_allocation", &f));
+
+    f.vault.total_allocated();
+    rows.push(measure("total_allocated", &f));
+
+    f.vault.total_claimed();
+    rows.push(measure("total_claimed", &f));
+
+    f.vault.available();
+    rows.push(measure("available", &f));
+
+    let mut table = std::string::String::from(
+        "| Function | Instructions | Memory (bytes) | Read entries | Write entries | Status |\n\
+         |---|---:|---:|---:|---:|---|\n",
+    );
+    let mut failures = std::vec::Vec::new();
+    for row in &rows {
+        let t = threshold_for(row.name);
+        let ok = row.instructions <= t.instructions
+            && row.mem_bytes <= t.mem_bytes
+            && row.read_entries <= t.read_entries
+            && row.write_entries <= t.write_entries;
+        table.push_str(&std::format!(
+            "| `{}` | {} / {} | {} / {} | {} / {} | {} / {} | {} |\n",
+            row.name,
+            row.instructions,
+            t.instructions,
+            row.mem_bytes,
+            t.mem_bytes,
+            row.read_entries,
+            t.read_entries,
+            row.write_entries,
+            t.write_entries,
+            if ok { "OK" } else { "OVER BUDGET" },
+        ));
+        if !ok {
+            failures.push(std::format!(
+                "{}: instructions {}/{}, mem_bytes {}/{}, read_entries {}/{}, write_entries {}/{}",
+                row.name,
+                row.instructions,
+                t.instructions,
+                row.mem_bytes,
+                t.mem_bytes,
+                row.read_entries,
+                t.read_entries,
+                row.write_entries,
+                t.write_entries,
+            ));
+        }
+    }
+
+    std::println!("\n## Resource budget report\n\n{table}");
+    if let Ok(path) = std::env::var("GITHUB_STEP_SUMMARY") {
+        use std::io::Write as _;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = write!(file, "\n## Resource budget report\n\n{table}");
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "function(s) exceeded their resource budget (measured/threshold):\n{}\n\nSee docs/BUDGET.md for how to raise a threshold on purpose.",
+        failures.join("\n"),
+    );
+}
