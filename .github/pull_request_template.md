@@ -1,6 +1,6 @@
 <!--
 Security fix? Do not open a public PR. See SECURITY.md.
-Conventions, including the five local gates, are in CONTRIBUTING.md.
+Conventions, including the six local gates, are in CONTRIBUTING.md.
 -->
 
 ## What and why
@@ -12,7 +12,7 @@ Closes #
 ## Checklist
 
 - [ ] Linked to an **assigned** issue above (or this is a docs-only change)
-- [ ] `cargo fmt --all --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`, `cargo audit` and `stellar contract build` all pass locally
+- [ ] `cargo fmt --all --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`, `cargo audit`, `stellar contract build`, and `cargo test --all-features -- --ignored` all pass locally
 - [ ] Behaviour changes have tests in this PR, asserting the **specific** error variant where one applies
 - [ ] No keys, seeds or secrets in code, tests, fixtures, logs, commit messages or this description
 - [ ] Conventional-commit title; `docs/DESIGN.md` updated if the design changed

@@ -5,6 +5,12 @@ a single token (a Stellar Asset Contract such as USDC), registers recipients
 with fixed allocations, and each recipient claims their own. After a deadline
 the admin can cancel unclaimed allocations and reclaim the funds.
 
+It is deployed on Stellar **testnet only** — not mainnet, and not audited (see
+[Status](#status)) — and the deployed wasm is verified both against this
+source and against a signed build attestation: see the
+[`v0.1.0` release](https://github.com/vaultdr0p/contract/releases/tag/v0.1.0)
+for the hash, the attestation-verify command, and how to rebuild it yourself.
+
 The design rationale — storage layout, error taxonomy, TTL strategy and the
 boundary decisions — is in [docs/DESIGN.md](docs/DESIGN.md). What the
 contract defends against, and what it does not, is in
