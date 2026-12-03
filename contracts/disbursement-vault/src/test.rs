@@ -31,6 +31,9 @@ struct Fixture<'a> {
     admin: Address,
     alice: Address,
     bob: Address,
+    /// A third recipient, used only by the property tests to widen the
+    /// interleavings a random action sequence can produce.
+    carol: Address,
 }
 
 impl<'a> Fixture<'a> {
@@ -49,6 +52,7 @@ impl<'a> Fixture<'a> {
         let admin = Address::generate(&env);
         let alice = Address::generate(&env);
         let bob = Address::generate(&env);
+        let carol = Address::generate(&env);
 
         let sac = env.register_stellar_asset_contract_v2(admin.clone());
         let token_address = sac.address();
@@ -67,6 +71,7 @@ impl<'a> Fixture<'a> {
             admin,
             alice,
             bob,
+            carol,
         }
     }
 
@@ -1771,4 +1776,160 @@ fn every_error_variant_is_documented_and_tested() {
         "docs/ERRORS.md is out of sync with error.rs:\n{}",
         problems.join("\n"),
     );
+}
+
+// ---------------------------------------------------------------------------
+// property-based tests for the safety invariant (issue #6)
+// ---------------------------------------------------------------------------
+//
+// Drives the vault through long, random sequences of the actions described
+// in docs/DESIGN.md §1 (fund, register, claim, cancel, withdraw, and time
+// advancing past the deadline) and asserts, after every single step, the
+// invariants from docs/DESIGN.md §2 ("The core invariant") and §6: balance
+// accounting never goes negative or out of sync, and funds leave the vault
+// only through `claim` and `withdraw`.
+//
+// Run with more cases locally (the default here is tuned to stay fast in
+// CI):
+//
+//     PROPTEST_CASES=2000 cargo test -p disbursement-vault --all-features \
+//         safety_invariant_holds_under_random_action_sequences
+//
+// A failure prints the minimal failing action sequence (proptest shrinks
+// automatically) and, by proptest's default `failure_persistence`, appends
+// it to `contracts/disbursement-vault/src/proptest-regressions/test.txt` —
+// commit that file so the exact failing sequence replays on the next run,
+// anywhere, without needing a separately recorded seed.
+
+use proptest::prelude::*;
+
+/// One step a random sequence can take. `recipient` is an index, reduced
+/// modulo the number of recipients the test fixture has, so every value
+/// `proptest` generates is already in range.
+#[derive(Debug, Clone)]
+enum Action {
+    Fund(i128),
+    Register {
+        recipient: usize,
+        amount: i128,
+    },
+    Claim {
+        recipient: usize,
+    },
+    Cancel {
+        recipient: usize,
+    },
+    Withdraw(i128),
+    /// Advances the ledger clock by this many seconds (never backwards, so
+    /// the deadline, once passed, stays passed).
+    Advance(u64),
+}
+
+fn action_strategy() -> impl Strategy<Value = Action> {
+    prop_oneof![
+        (0i128..=1_000).prop_map(Action::Fund),
+        (0usize..3, 0i128..=1_000)
+            .prop_map(|(recipient, amount)| Action::Register { recipient, amount }),
+        (0usize..3).prop_map(|recipient| Action::Claim { recipient }),
+        (0usize..3).prop_map(|recipient| Action::Cancel { recipient }),
+        (0i128..=1_000).prop_map(Action::Withdraw),
+        (0u64..=2 * DAY * 30).prop_map(Action::Advance),
+    ]
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The property: whatever order and mix of actions a sequence applies,
+    /// the vault's accounting stays consistent and funds move only through
+    /// the paths the design allows.
+    #[test]
+    fn safety_invariant_holds_under_random_action_sequences(
+        actions in prop::collection::vec(action_strategy(), 1..30)
+    ) {
+        let f = Fixture::new();
+        // Generously more than 30 steps * the 1_000 max per fund/register
+        // amount could ever need, so a `fund` never traps the SAC on an
+        // admin balance that is merely a test-setup artifact rather than
+        // the property under test.
+        f.mint_to_admin(10_000_000);
+
+        let recipients = [f.alice.clone(), f.bob.clone(), f.carol.clone()];
+        let mut total_funded: i128 = 0;
+        let mut total_withdrawn: i128 = 0;
+
+        for action in actions {
+            f.env.mock_all_auths();
+            match action {
+                Action::Fund(amount) => {
+                    if f.vault.try_fund(&amount).is_ok() {
+                        total_funded += amount;
+                    }
+                }
+                Action::Register { recipient, amount } => {
+                    let _ = f
+                        .vault
+                        .try_register(&recipients[recipient % recipients.len()], &amount);
+                }
+                Action::Claim { recipient } => {
+                    let _ = f.vault.try_claim(&recipients[recipient % recipients.len()]);
+                }
+                Action::Cancel { recipient } => {
+                    let _ = f.vault.try_cancel(&recipients[recipient % recipients.len()]);
+                }
+                Action::Withdraw(amount) => {
+                    if f.vault.try_withdraw(&f.admin, &amount).is_ok() {
+                        total_withdrawn += amount;
+                    }
+                }
+                Action::Advance(delta) => {
+                    f.set_time(f.env.ledger().timestamp() + delta);
+                }
+            }
+
+            let balance = f.token.balance(&f.vault_address);
+            let total_allocated = f.vault.total_allocated();
+            let total_claimed = f.vault.total_claimed();
+            let available = f.vault.available();
+
+            // The core invariant (DESIGN.md §2): pending allocations never
+            // exceed the actual token balance, so `withdraw` can never dip
+            // into funds owed to a recipient.
+            prop_assert!(
+                total_allocated >= 0 && total_allocated <= balance,
+                "core invariant violated: total_allocated={total_allocated} balance={balance}",
+            );
+            prop_assert_eq!(
+                available,
+                balance - total_allocated,
+                "available() must equal balance - total_allocated",
+            );
+            prop_assert!(available >= 0);
+
+            // Bookkeeping consistency: the counter the contract maintains
+            // must equal the sum of what is actually recorded as `Pending`.
+            let pending_sum: i128 = recipients
+                .iter()
+                .filter_map(|r| f.vault.get_allocation(r))
+                .filter(|a| a.status == AllocationStatus::Pending)
+                .map(|a| a.amount)
+                .sum();
+            prop_assert_eq!(
+                pending_sum, total_allocated,
+                "total_allocated must equal the sum of Pending allocations",
+            );
+
+            // Conservation: `register` and `cancel` never move tokens, so
+            // the only paths by which funds can leave the vault are `claim`
+            // (tracked by the contract's own total_claimed()) and
+            // `withdraw` (tracked by this test, since it is admin-directed
+            // and not otherwise counted). If any other path moved funds,
+            // or moved the wrong amount, this equality would drift.
+            prop_assert_eq!(
+                balance,
+                total_funded - total_claimed - total_withdrawn,
+                "funds left the vault outside of claim/withdraw, or by the wrong amount",
+            );
+        }
+    }
 }

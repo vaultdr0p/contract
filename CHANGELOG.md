@@ -8,6 +8,12 @@ bumps the minor version.
 
 ### Added
 
+- **Property-based tests for the safety invariant.** A new `proptest`-driven
+  test (`safety_invariant_holds_under_random_action_sequences`) runs long
+  random sequences of `fund` / `register` / `claim` / `cancel` / `withdraw` /
+  time advances and re-checks the core invariant, the allocation bookkeeping,
+  and token conservation after every single step. See
+  [docs/DESIGN.md §7](docs/DESIGN.md).
 - **Error code reference.** `docs/ERRORS.md` documents every `Error`
   variant's code, meaning, and the test that triggers it. A CI check fails
   if a variant is added without a doc row, or if a doc row names a test
