@@ -14,7 +14,7 @@ see the warranty and liability disclaimers in [LICENSE](LICENSE).
 
 | Version | Supported | Notes |
 |---|---|---|
-| 0.1.x | Yes | Current. Configured by a constructor in the deploy transaction |
+| 0.1.x ([`v0.1.0`](https://github.com/vaultdr0p/contract/releases/tag/v0.1.0) released) | Yes | Current. Configured by a constructor in the deploy transaction |
 | 0.0.x | No | Legacy. Configured by a separate `initialize` call, which can be front-run. Its testnet instance stays deployed but gets no fixes |
 
 The contract has no upgrade path, so a fix ships as a new version and a new

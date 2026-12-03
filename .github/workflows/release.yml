@@ -1,0 +1,169 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# A tag push only ever happens once per tag, so there is nothing to
+# supersede; no concurrency group is needed (contrast with ci.yml, which
+# cancels superseded runs on the same ref).
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build, attest provenance
+    runs-on: ubuntu-latest
+    # id-token + attestations are only needed to sign and record the
+    # provenance attestation; this job never touches repository contents.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      wasm-hash: ${{ steps.hash.outputs.hash }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Same toolchain and CLI version pinned in ci.yml, so a release is
+      # built exactly the way every PR already verified it builds.
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.95.0"
+          targets: wasm32v1-none
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - name: Install Stellar CLI
+        uses: stellar/stellar-cli@v26.0.0
+
+      - name: stellar contract build
+        run: stellar contract build
+
+      - name: Compute sha256
+        id: hash
+        run: |
+          cd target/wasm32v1-none/release
+          sha256sum disbursement_vault.wasm > SHA256SUMS
+          cat SHA256SUMS
+          echo "hash=$(cut -d' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+
+      # Records a signed, GitHub-verifiable attestation that this exact wasm
+      # was built by this exact workflow run from this exact commit. Anyone
+      # can later check it with:
+      #   gh attestation verify disbursement_vault.wasm -R vaultdr0p/contract
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4.2.2
+        with:
+          subject-path: target/wasm32v1-none/release/disbursement_vault.wasm
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-assets
+          path: |
+            target/wasm32v1-none/release/disbursement_vault.wasm
+            target/wasm32v1-none/release/SHA256SUMS
+          if-no-files-found: error
+
+  release:
+    name: publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    # Only this job touches the release, so only this job gets write access.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: release-assets
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WASM_HASH: ${{ needs.build.outputs.wasm-hash }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<EOF
+          First tagged release of the disbursement vault contract.
+
+          **This wasm is already deployed and has been since before this
+          release was tagged** — see \`CHANGELOG.md\` and the README's
+          deployment table.
+
+          ## Deployed instance (testnet)
+
+          | | |
+          |---|---|
+          | **Contract ID** | \`CDJGWM7I3L4MJJ673AW2O5GX35Y7Z2DKPMGE4HWZFIMXMTI7KECWF2TN\` |
+          | **Wasm hash** | \`$WASM_HASH\` |
+          | **Network** | \`Test SDF Network ; September 2015\` |
+          | **Explorer** | https://stellar.expert/explorer/testnet/contract/CDJGWM7I3L4MJJ673AW2O5GX35Y7Z2DKPMGE4HWZFIMXMTI7KECWF2TN |
+
+          ## Verify it yourself
+
+          Build \`$TAG\` with the same pinned toolchain this release used
+          (stellar-cli 26.0.0, Rust 1.95.0) and compare:
+
+          \`\`\`sh
+          git checkout $TAG
+          stellar contract build
+          sha256sum target/wasm32v1-none/release/disbursement_vault.wasm
+
+          stellar contract fetch \\
+            --id CDJGWM7I3L4MJJ673AW2O5GX35Y7Z2DKPMGE4HWZFIMXMTI7KECWF2TN \\
+            --network testnet -o deployed.wasm
+          sha256sum deployed.wasm
+          \`\`\`
+
+          Both commands, and the attached \`SHA256SUMS\`, should print
+          \`$WASM_HASH\`.
+
+          This release also carries a signed build provenance attestation.
+          Verify the attached wasm was built by this repository's own
+          workflow, from this tag, with no local build at all:
+
+          \`\`\`sh
+          gh attestation verify disbursement_vault.wasm -R vaultdr0p/contract
+          \`\`\`
+
+          ## Documentation
+
+          - [docs/DESIGN.md](https://github.com/vaultdr0p/contract/blob/$TAG/docs/DESIGN.md) — storage layout, error taxonomy, TTL strategy, boundary decisions
+          - [docs/THREAT_MODEL.md](https://github.com/vaultdr0p/contract/blob/$TAG/docs/THREAT_MODEL.md) — what the contract defends against, and what it does not
+          - [docs/EVENTS.md](https://github.com/vaultdr0p/contract/blob/$TAG/docs/EVENTS.md) — event schema and encoding for indexers
+          - [docs/ERRORS.md](https://github.com/vaultdr0p/contract/blob/$TAG/docs/ERRORS.md) — every error code, cause, and the test that proves it
+          - [docs/BUDGET.md](https://github.com/vaultdr0p/contract/blob/$TAG/docs/BUDGET.md) — the CI resource budget report and how to update it
+
+          ## Known limitations
+
+          - **Not audited.** No external security review has been done; see
+            [SECURITY.md](https://github.com/vaultdr0p/contract/blob/$TAG/SECURITY.md).
+          - **Testnet only.** Not deployed on mainnet; do not send it anything
+            of value.
+          - **No upgrade path.** A fix ships as a new deployment with a new
+            contract ID, not an update to this one.
+          - **The admin is trusted by design.** An admin funding, registering,
+            cancelling, or withdrawing within the documented rules is the
+            contract working as intended, including reclaiming unclaimed
+            allocations after the deadline.
+          - **One token, one round, no vesting.** Documented out-of-scope
+            items (multi-token vaults, concurrent disbursement rounds, batch
+            register/cancel, per-allocation vesting, upgradeability) are in
+            [docs/DESIGN.md §8](https://github.com/vaultdr0p/contract/blob/$TAG/docs/DESIGN.md).
+          EOF
+
+          gh release create "$TAG" \
+            dist/disbursement_vault.wasm \
+            dist/SHA256SUMS \
+            --title "$TAG" \
+            --notes-file notes.md

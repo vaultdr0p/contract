@@ -45,6 +45,8 @@ Found a security problem? Report it privately — see
 
 ### Testnet: v0.1.0 (current)
 
+Released as [`v0.1.0`](https://github.com/vaultdr0p/contract/releases/tag/v0.1.0), which carries the signed wasm, a `SHA256SUMS` file, and a build provenance attestation — see [CHANGELOG.md](CHANGELOG.md).
+
 | | |
 |---|---|
 | **Contract ID** | `CDJGWM7I3L4MJJ673AW2O5GX35Y7Z2DKPMGE4HWZFIMXMTI7KECWF2TN` |
