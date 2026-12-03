@@ -355,6 +355,17 @@ exactly the unencumbered part succeeds.
 Auth coverage is also asserted structurally via `env.auths()`, confirming
 each state-changing function actually required the address it claims to.
 
+**Property-based.** `safety_invariant_holds_under_random_action_sequences`
+(`proptest`, in `src/test.rs`) drives the vault through long random
+sequences of `fund` / `register` / `claim` / `cancel` / `withdraw` / time
+advances and re-checks, after every single step, that the core invariant
+above holds, that `total_allocated` matches the sum of actually-`Pending`
+allocations, and that the vault's token balance always equals
+`funded - claimed - withdrawn` — i.e. that no path other than `claim` and
+`withdraw` ever moves a token out of the vault. A failure shrinks to a
+minimal action sequence and is persisted for replay; see the test's own doc
+comment for how to run more cases locally.
+
 ---
 
 ## 8. Out of scope
