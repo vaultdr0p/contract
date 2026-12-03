@@ -8,6 +8,12 @@ bumps the minor version.
 
 ### Added
 
+- **Error code reference.** `docs/ERRORS.md` documents every `Error`
+  variant's code, meaning, and the test that triggers it. A CI check fails
+  if a variant is added without a doc row, or if a doc row names a test
+  that does not exist or does not actually assert that error. Notes that
+  `AllocationCancelled`'s source comment is known to be inaccurate and will
+  be corrected at the next planned redeploy.
 - **CI resource budget report.** Every public contract function's measured
   CPU instructions, memory, and ledger read/write footprint is now checked
   against a threshold on every PR, and printed as a table in the job's

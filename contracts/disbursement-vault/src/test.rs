@@ -1595,3 +1595,180 @@ fn resource_budget_report() {
         failures.join("\n"),
     );
 }
+
+// ---------------------------------------------------------------------------
+// error reference coverage (issue #10)
+// ---------------------------------------------------------------------------
+//
+// Keeps docs/ERRORS.md honest against src/error.rs without editing error.rs
+// itself: every declared `Error` variant must have a row in the doc, and
+// every test name that row names must exist and actually assert that error,
+// or this test fails.
+
+/// Variants declared in `error.rs` that no test can trigger, because they
+/// are unreachable on a deployed (v0.1.0+) vault. Documented in
+/// docs/ERRORS.md; kept here so the coverage check does not demand an
+/// impossible test for them.
+const UNTESTABLE_ERROR_VARIANTS: &[&str] = &["AlreadyInitialized"];
+
+/// Parses `error.rs`'s `#[contracterror] enum Error { Name = N, ... }` into
+/// `(variant name, code)` pairs, without depending on a parser crate.
+fn declared_error_variants() -> std::vec::Vec<(std::string::String, std::string::String)> {
+    let src = include_str!("error.rs");
+    let mut out = std::vec::Vec::new();
+    for line in src.lines() {
+        let line = line.trim();
+        let Some(eq_pos) = line.find('=') else {
+            continue;
+        };
+        let name = line[..eq_pos].trim();
+        let is_variant = name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+            && name.chars().all(|c| c.is_ascii_alphanumeric());
+        if !is_variant {
+            continue;
+        }
+        let code: std::string::String = line[eq_pos + 1..]
+            .trim()
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        if code.is_empty() {
+            continue;
+        }
+        out.push((std::string::String::from(name), code));
+    }
+    out
+}
+
+/// One row of `docs/ERRORS.md`'s table: the variant, its code, and the test
+/// name(s) in its last column (or `None` for the documented "no test"
+/// exception).
+struct ErrorDocRow {
+    code: std::string::String,
+    variant: std::string::String,
+    tests: std::vec::Vec<std::string::String>,
+}
+
+/// Parses the `| Code | Variant | Meaning | Raised when | Test |` table out
+/// of `docs/ERRORS.md`. Only the columns this check needs are extracted;
+/// `Meaning` and `Raised when` are free text for a human reader and are not
+/// parsed.
+fn error_doc_rows() -> std::vec::Vec<ErrorDocRow> {
+    let doc = include_str!("../../../docs/ERRORS.md");
+    let mut out = std::vec::Vec::new();
+    for line in doc.lines() {
+        let line = line.trim();
+        if !line.starts_with('|') || line.contains("---") || line.starts_with("| Code") {
+            continue;
+        }
+        let cells: std::vec::Vec<&str> = line.split('|').map(str::trim).collect();
+        // `| Code | Variant | Meaning | Raised when | Test |` splits (with the
+        // leading/trailing `|`) into 7 cells: "", Code, Variant, Meaning,
+        // Raised when, Test, "".
+        if cells.len() != 7 {
+            continue;
+        }
+        let code = std::string::String::from(cells[1].trim());
+        if code.parse::<u32>().is_err() {
+            continue;
+        }
+        let variant = std::string::String::from(cells[2].trim_matches('`'));
+        let test_cell = cells[5];
+        let tests = if test_cell.contains('`') {
+            test_cell
+                .split(',')
+                .map(|t| std::string::String::from(t.trim().trim_matches('`')))
+                .collect()
+        } else {
+            std::vec::Vec::new()
+        };
+        out.push(ErrorDocRow {
+            code,
+            variant,
+            tests,
+        });
+    }
+    out
+}
+
+#[test]
+fn every_error_variant_is_documented_and_tested() {
+    let variants = declared_error_variants();
+    assert!(
+        variants.len() >= 12,
+        "expected to parse at least the 12 known Error variants out of \
+         error.rs, got {}; the parser in test.rs may need updating",
+        variants.len(),
+    );
+
+    let doc_rows = error_doc_rows();
+    let test_src = include_str!("test.rs");
+    let mut problems = std::vec::Vec::new();
+
+    for (name, code) in &variants {
+        let Some(row) = doc_rows.iter().find(|r| r.variant == *name) else {
+            problems.push(std::format!(
+                "`{name}` ({code}) has no row in docs/ERRORS.md"
+            ));
+            continue;
+        };
+        if row.code != *code {
+            problems.push(std::format!(
+                "docs/ERRORS.md lists `{name}` under code {}, but error.rs \
+                 defines it as {code}",
+                row.code,
+            ));
+        }
+
+        if UNTESTABLE_ERROR_VARIANTS.contains(&name.as_str()) {
+            continue;
+        }
+        if row.tests.is_empty() {
+            problems.push(std::format!(
+                "`{name}` ({code}) has no triggering test listed in \
+                 docs/ERRORS.md (add one, or add it to \
+                 UNTESTABLE_ERROR_VARIANTS in test.rs with a reason)"
+            ));
+            continue;
+        }
+        for test_name in &row.tests {
+            let declares_fn = test_src.contains(&std::format!("fn {test_name}("));
+            if !declares_fn {
+                problems.push(std::format!(
+                    "docs/ERRORS.md lists `{test_name}` for `{name}`, but \
+                     no such test exists in src/test.rs"
+                ));
+                continue;
+            }
+            // Most variants are asserted directly as `Error::Name`. The one
+            // exception is `InvalidDeadline`, whose deployer-facing error is
+            // the host's generic one; its test instead matches the code in
+            // the diagnostic event string (`Contract, #4`).
+            let asserts_error = test_src.contains(&std::format!("Error::{name}"))
+                || test_src.contains(&std::format!("Contract, #{code}"));
+            if !asserts_error {
+                problems.push(std::format!(
+                    "no test in src/test.rs asserts `Error::{name}` (or, for \
+                     a deploy-time error, `Contract, #{code}`), though \
+                     docs/ERRORS.md claims `{test_name}` does"
+                ));
+            }
+        }
+    }
+
+    for row in &doc_rows {
+        if !variants.iter().any(|(name, _)| name == &row.variant) {
+            problems.push(std::format!(
+                "docs/ERRORS.md documents `{}`, which is not declared in \
+                 error.rs",
+                row.variant,
+            ));
+        }
+    }
+
+    assert!(
+        problems.is_empty(),
+        "docs/ERRORS.md is out of sync with error.rs:\n{}",
+        problems.join("\n"),
+    );
+}
