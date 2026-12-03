@@ -366,6 +366,33 @@ allocations, and that the vault's token balance always equals
 minimal action sequence and is persisted for replay; see the test's own doc
 comment for how to run more cases locally.
 
+### How we know the property test can fail
+
+A test that has never failed is, on its own, no evidence that it *can*
+fail. On a scratch branch — never pushed, never merged, deleted immediately
+after — three different single-line breaks were introduced into `lib.rs`
+one at a time, each restored before the next, and
+`safety_invariant_holds_under_random_action_sequences` was run against each
+with its default 64 cases (no case count override). All three were caught,
+on the first run, with no changes to the test needed:
+
+| Break | What it does | Caught by | Minimal failing sequence |
+|---|---|---|---|
+| `claim` skips `storage::set_total_allocated` | Marks the allocation `Claimed` and credits `total_claimed`, but leaves `total_allocated` as if the allocation were still pending | The bookkeeping check: `total_allocated` must equal the sum of `Pending` allocations | `Fund(764)`, `Register { recipient: 0, amount: 1 }`, `Claim { recipient: 0 }` |
+| `withdraw` skips the `available` check | Transfers `amount` to `to` without first checking it against `balance - total_allocated` | The core invariant: `total_allocated <= balance` | `Fund(385)`, `Fund(205)`, `Register { recipient: 0, amount: 1 }`, `Withdraw(590)` |
+| `cancel` skips setting `allocation.status = Cancelled` | Decrements `total_allocated` (releasing the encumbrance) but re-saves the allocation as still `Pending` | The bookkeeping check, in the other direction: now `total_allocated` is *less* than the `Pending` sum | `Fund(6)`, `Fund(853)`, `Register { recipient: 2, amount: 1 }`, `Advance(2592000)`, `Cancel { recipient: 2 }` |
+
+Each run printed its own minimal failing sequence directly (shown above)
+and additionally saved a seed to `proptest-regressions/test.txt` for exact
+replay — see the test's doc comment in `src/test.rs`. No break required
+more than a handful of the 64 default cases to find; proptest's shrinking
+reduced each to 3–5 actions.
+
+This is not a one-time check: any future change that reintroduces a
+mistake shaped like one of these three — a counter left unupdated, a check
+skipped, a status left stale — is expected to be caught the same way,
+without needing a dedicated test for that specific mistake.
+
 ---
 
 ## 8. Out of scope
