@@ -4,28 +4,15 @@ All notable changes to the disbursement vault contract. Versions follow
 [Semantic Versioning](https://semver.org/); before 1.0.0, a breaking change
 bumps the minor version.
 
-## Unreleased
+## 0.1.0 (2026-12-03)
 
-### Added
-
-- **Property-based tests for the safety invariant.** A new `proptest`-driven
-  test (`safety_invariant_holds_under_random_action_sequences`) runs long
-  random sequences of `fund` / `register` / `claim` / `cancel` / `withdraw` /
-  time advances and re-checks the core invariant, the allocation bookkeeping,
-  and token conservation after every single step. See
-  [docs/DESIGN.md §7](docs/DESIGN.md).
-- **Error code reference.** `docs/ERRORS.md` documents every `Error`
-  variant's code, meaning, and the test that triggers it. A CI check fails
-  if a variant is added without a doc row, or if a doc row names a test
-  that does not exist or does not actually assert that error. Notes that
-  `AllocationCancelled`'s source comment is known to be inaccurate and will
-  be corrected at the next planned redeploy.
-- **CI resource budget report.** Every public contract function's measured
-  CPU instructions, memory, and ledger read/write footprint is now checked
-  against a threshold on every PR, and printed as a table in the job's
-  Summary. See [docs/BUDGET.md](docs/BUDGET.md).
-
-## 0.1.0 (2026-11-17)
+A constructor-based init, replacing the front-runnable `initialize` call,
+plus the CI and documentation an external reviewer needs to check this
+release against the deployed vault: a threat model, an event schema, a
+full error reference checked against the test suite, a per-function
+resource budget report, and property-based tests of the safety invariant.
+The wasm itself has not changed since the `9c7b3d4` build below — everything
+added after it is test, CI or documentation only.
 
 ### Breaking
 
@@ -61,6 +48,22 @@ bumps the minor version.
 - Tests that deploy the built wasm through the host's real deploy path, to
   prove the constructor requires the admin's authorization
   (`src/test_wasm.rs`). CI runs them after `stellar contract build`.
+- **CI resource budget report.** Every public contract function's measured
+  CPU instructions, memory, and ledger read/write footprint is checked
+  against a threshold on every PR, and printed as a table in the job's
+  Summary. See [docs/BUDGET.md](docs/BUDGET.md).
+- **Error code reference.** `docs/ERRORS.md` documents every `Error`
+  variant's code, meaning, and the test that triggers it. A CI check fails
+  if a variant is added without a doc row, or if a doc row names a test
+  that does not exist or does not actually assert that error. Notes that
+  `AllocationCancelled`'s source comment is known to be inaccurate and will
+  be corrected at the next planned redeploy.
+- **Property-based tests for the safety invariant.** A `proptest`-driven
+  test (`safety_invariant_holds_under_random_action_sequences`) runs long
+  random sequences of `fund` / `register` / `claim` / `cancel` / `withdraw` /
+  time advances and re-checks the core invariant, the allocation bookkeeping,
+  and token conservation after every single step. See
+  [docs/DESIGN.md §7](docs/DESIGN.md).
 
 ## 0.0.0
 
