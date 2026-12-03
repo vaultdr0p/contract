@@ -56,8 +56,9 @@ jobs:
 
       # Records a signed, GitHub-verifiable attestation that this exact wasm
       # was built by this exact workflow run from this exact commit. Anyone
-      # can later check it with:
-      #   gh attestation verify disbursement_vault.wasm -R vaultdr0p/contract
+      # can download the release's disbursement_vault.wasm and check it with
+      # (requires gh 2.49+, from https://cli.github.com):
+      #   gh attestation verify disbursement_vault.wasm --repo vaultdr0p/contract
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v4.2.2
         with:
@@ -130,11 +131,16 @@ jobs:
 
           This release also carries a signed build provenance attestation.
           Verify the attached wasm was built by this repository's own
-          workflow, from this tag, with no local build at all:
+          workflow, from this tag, with no local build at all — download
+          \`disbursement_vault.wasm\` from this release's assets, then
+          (requires \`gh\` 2.49 or newer, from <https://cli.github.com>):
 
           \`\`\`sh
-          gh attestation verify disbursement_vault.wasm -R vaultdr0p/contract
+          gh attestation verify disbursement_vault.wasm --repo vaultdr0p/contract
           \`\`\`
+
+          Expect digest \`$WASM_HASH\`, signed by the workflow
+          \`release.yml@refs/tags/$TAG\` in this repository.
 
           ## Documentation
 
