@@ -13,6 +13,12 @@ bumps the minor version.
   for the next pull request. CI only; the wasm is unchanged. See
   [SECURITY.md](SECURITY.md#automated-scans).
 
+### Security
+
+- **`curve25519-dalek` 5.0.0 removed from `Cargo.lock`** (RUSTSEC-2026-0620).
+  The audit exception now covers only 4.1.3, which has no fix. Test and
+  simulation dependency only; the wasm is unchanged.
+
 ## 0.1.0 (2026-12-03)
 
 A constructor-based init, replacing the front-runnable `initialize` call,
