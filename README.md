@@ -164,10 +164,19 @@ cargo test -- --ignored                    # tests against the built wasm
 
 All six run on every PR via [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
-`cargo audit` has one declared exception, justified in
-[.cargo/audit.toml](.cargo/audit.toml): RUSTSEC-2026-0387 (`crypto-bigint`)
-reaches the tree only through `soroban-env-host` under `testutils` and
-dev-dependencies, and is absent from the wasm dependency graph.
+`cargo audit` has two declared exceptions, justified in full in
+[.cargo/audit.toml](.cargo/audit.toml). Both crates are pulled in by
+`soroban-sdk` for host builds (tests and simulation) only, and are absent from
+the wasm dependency graph:
+
+- **RUSTSEC-2026-0387** (`crypto-bigint` 0.5.5, timing variability). No fix
+  exists in the 0.5.x line. Revisit once `soroban-sdk` moves to
+  `elliptic-curve` 0.14.
+- **RUSTSEC-2026-0620** (`curve25519-dalek` 4.1.3 and 5.0.0, AVX-512 scalar
+  multiplication bug). The affected backend is never compiled here: 4.1.3
+  needs a nightly compiler and 5.0.0 an explicit AVX-512 build flag, and CI
+  uses stable Rust 1.95.0 with no such flag. Revisit 2027-02-28, or sooner if
+  a patched version is released.
 
 ## Deploying your own
 
@@ -266,7 +275,10 @@ exposes the typed `Client`, the `Allocation`/`AllocationStatus` types, and the
 │   │   ├── task.yml                # task form
 │   │   └── config.yml              # blank issues off, links private reporting
 │   ├── pull_request_template.md    # review checklist
-│   └── workflows/ci.yml            # fmt, clippy, test, audit, wasm build
+│   └── workflows/
+│       ├── audit.yml               # weekly cargo audit
+│       ├── ci.yml                  # fmt, clippy, test, audit, wasm build
+│       └── release.yml             # on a v* tag: build, attest, publish release
 ├── .cargo/audit.toml               # declared cargo audit exceptions
 ├── Cargo.toml                      # workspace manifest and release profile
 ├── Cargo.lock
