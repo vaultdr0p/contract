@@ -87,9 +87,13 @@ Notes:
 - `cargo fmt --all --check` only reports. Use `cargo fmt --all` to apply.
 - `cargo test` regenerates `test_snapshots/`. That directory is ignored — do
   not add snapshot churn to your diff.
-- `cargo audit` has one declared exception in [.cargo/audit.toml](.cargo/audit.toml),
-  with its justification. Add a new one only with a comment explaining why the
-  advisory cannot reach the deployed wasm.
+- `cargo audit` has two declared exceptions in [.cargo/audit.toml](.cargo/audit.toml),
+  with their justifications: RUSTSEC-2026-0387 (`crypto-bigint`; revisit once
+  `soroban-sdk` moves to `elliptic-curve` 0.14) and RUSTSEC-2026-0620
+  (`curve25519-dalek`, whose affected AVX-512 backend is never compiled here;
+  revisit 2027-02-28, or sooner if a patched version is released). Neither
+  crate is in the wasm dependency graph. Add a new one only with a comment
+  explaining why the advisory cannot reach the deployed wasm.
 - `stellar contract build` must succeed, because `cargo test` compiles for the
   host and can pass while the wasm target fails.
 - The `--ignored` tests in `src/test_wasm.rs` deploy the wasm that `stellar
