@@ -22,8 +22,21 @@ deployment, not as an update to an existing contract.
 
 ## Automated scans
 
-- **cargo audit** checks `Cargo.lock` against the RustSec advisory database on every pull request and push, in the CI workflow. Run it locally with `cargo install cargo-audit --locked && cargo audit`.
+- **cargo audit** checks `Cargo.lock` against the RustSec advisory database:
+  - on every pull request and every push to `main`, in the CI workflow (`ci.yml`);
+  - every Monday at 04:37 UTC, in the Scheduled audit workflow (`audit.yml`), so an advisory published while nothing is changing still gets noticed. It also runs on pull requests that change `Cargo.lock` or `.cargo/audit.toml`, and maintainers can start it by hand with `gh workflow run audit.yml`.
 - **CodeQL** (GitHub default setup) scans the code on pull requests and weekly.
+
+Run the audit locally, from the repository root, with the same version CI uses:
+
+```sh
+cargo install cargo-audit --locked --version ^0.22
+cargo audit
+```
+
+A vulnerability turns the run red. Unmaintained, unsound and yanked crates are printed as warnings and do not fail it. For a scheduled run, GitHub notifies only the person who last edited the cron line in `audit.yml` (or who last re-enabled the workflow), subject to their notification settings; everyone else has to look at the Actions tab.
+
+**The schedule depends on the repository staying active.** GitHub disables scheduled workflows in a public repository after 60 days without repository activity. If that happens, re-enable it from the Actions tab or with `gh workflow enable audit.yml`.
 
 Accepted advisories that cannot be fixed by an upgrade are listed, with a justification and a revisit date, in `.cargo/audit.toml`.
 

@@ -4,6 +4,15 @@ All notable changes to the disbursement vault contract. Versions follow
 [Semantic Versioning](https://semver.org/); before 1.0.0, a breaking change
 bumps the minor version.
 
+## Unreleased
+
+### Added
+
+- **Weekly dependency audit.** `cargo audit` now also runs on a schedule
+  (`.github/workflows/audit.yml`), so a new advisory is caught without waiting
+  for the next pull request. CI only; the wasm is unchanged. See
+  [SECURITY.md](SECURITY.md#automated-scans).
+
 ## 0.1.0 (2026-12-03)
 
 A constructor-based init, replacing the front-runnable `initialize` call,
