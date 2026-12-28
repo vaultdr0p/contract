@@ -20,6 +20,13 @@ see the warranty and liability disclaimers in [LICENSE](LICENSE).
 The contract has no upgrade path, so a fix ships as a new version and a new
 deployment, not as an update to an existing contract.
 
+## Automated scans
+
+- **cargo audit** checks `Cargo.lock` against the RustSec advisory database on every pull request and push, in the CI workflow. Run it locally with `cargo install cargo-audit --locked && cargo audit`.
+- **CodeQL** (GitHub default setup) scans the code on pull requests and weekly.
+
+Accepted advisories that cannot be fixed by an upgrade are listed, with a justification and a revisit date, in `.cargo/audit.toml`.
+
 ## Reporting a vulnerability
 
 **Report privately. Do not open a public issue for a security problem.**
