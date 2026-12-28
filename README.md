@@ -172,11 +172,13 @@ the wasm dependency graph:
 - **RUSTSEC-2026-0387** (`crypto-bigint` 0.5.5, timing variability). No fix
   exists in the 0.5.x line. Revisit once `soroban-sdk` moves to
   `elliptic-curve` 0.14.
-- **RUSTSEC-2026-0620** (`curve25519-dalek` 4.1.3 and 5.0.0, AVX-512 scalar
-  multiplication bug). The affected backend is never compiled here: 4.1.3
-  needs a nightly compiler and 5.0.0 an explicit AVX-512 build flag, and CI
-  uses stable Rust 1.95.0 with no such flag. Revisit 2027-02-28, or sooner if
-  a patched version is released.
+- **RUSTSEC-2026-0620** (`curve25519-dalek` 4.1.3, AVX-512 scalar
+  multiplication bug). Fixed in 5.1.0, but not in the 4.x line that
+  `ed25519-dalek` 2.2.0 requires; the affected 5.0.0 copy is no longer in
+  `Cargo.lock`. 4.1.3 compiles the affected backend only on a nightly
+  compiler, and CI uses stable Rust 1.95.0. Revisit 2027-02-28, or sooner if a
+  patched 4.x is released or `ed25519-dalek` moves to `curve25519-dalek` 5.1 or
+  newer.
 
 ## Deploying your own
 
